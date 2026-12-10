@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.95.0';
 import { URL, PUBLISHABLE_KEY } from './config.js';
-function clientApp(createClient,URL,PUBLISHABLE_KEY){
+import { ICON } from './brand-icon.js';
+function clientApp(createClient,URL,PUBLISHABLE_KEY,ICON){
 "use strict";
 const api=createClient(URL,PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const root=document.getElementById("app"), flash=document.getElementById("flash");
@@ -26,8 +27,22 @@ const geoCard=g=>!g?"":'<div class="location"><span class="badge good">Ubicació
 const bName=id=>state.branches.find(x=>x.id===id)?.name||"Sucursal";
 const current=()=>state.visits.find(v=>!v.checkout_at&&v.promoter_id===state.user?.id);
 function renderAuth(){
- let signup=state.authMode==="signup";
- root.innerHTML='<div class="shell stack"><div><div class="eyebrow">Acceso seguro</div><h1 class="heading">ColchoCheck V2</h1><p class="muted">Nuevo sistema de asistencia y cobertura.</p></div><div class="card stack"><div><h2>'+(signup?"Crear cuenta de prueba":"Iniciar sesión")+'</h2><p class="sub muted">'+(signup?"Acceso inicial solo a la sucursal ficticia de pruebas.":"Ingresa con tu cuenta de este nuevo proyecto. Las cuentas anteriores aún no se migraron.")+'</p></div><form id="authForm" class="stack">'+(signup?'<label>Nombre completo<input name="name" required maxlength="120" autocomplete="name" placeholder="Nombre y apellido"></label>':'')+'<label>Correo electrónico<input type="email" name="email" required autocomplete="email" placeholder="tu@correo.com"></label><label>Contraseña<input type="password" name="password" minlength="8" required autocomplete="'+(signup?"new-password":"current-password")+'" placeholder="Mínimo 8 caracteres"></label><button class="primary full" type="submit">'+(signup?"Crear cuenta":"Entrar")+'</button></form><button class="light full" type="button" data-action="toggle-auth">'+(signup?"Ya tengo cuenta":"Crear cuenta para pruebas")+'</button></div><div class="notice">Las pruebas se realizan en un proyecto Supabase separado. Los nuevos registros no aparecen en la aplicación anterior.</div></div>';
+ document.body.classList.add('auth-view');
+ document.querySelector('main')?.classList.add('auth-shell');
+ const signup=state.authMode==='signup';
+ root.innerHTML=`<div class="loginShell"><div class="loginSide">
+ <div class="flex center gap12"><img src="${ICON}" width="58" height="58" class="appLogo" alt="Icono ColchoCheck"><div><div class="bold" style="font-size:22px">ColchoCheck V2</div><div class="caps" style="color:#aec6dc">Super Colchones (GNC) · Colchones América</div></div></div>
+ <div><div class="chip black">OPERACIÓN DE CAMPO & COBERTURA</div><h2>La jornada bajo control.</h2><p>Control de visitas con fotografía, GPS, domicilio aproximado y mapa. Todas las visitas de este piloto se registran en Supabase V2.</p></div>
+ <div class="small" style="color:#aec6dc">Nueva plataforma · Acceso protegido · Sin contraseñas anteriores</div></div>
+ <div class="loginStage"><div class="loginCard"><div style="text-align:center"><img src="${ICON}" width="76" height="76" class="appLogo" alt="Icono ColchoCheck"><h1>ColchoCheck</h1><div class="tag">• COLCHONES AMÉRICA •</div><p class="subtitle">Control de asistencia, supervisión y garantías</p></div>
+ <form id="authForm">
+ ${signup?'<label class="field-label">Nombre completo<input class="field" name="name" required maxlength="120" autocomplete="name"></label>':''}
+ <label class="field-label">Correo electrónico<input class="field" type="email" name="email" required autocomplete="email" placeholder="tu@correo.com"></label>
+ <label class="field-label">Contraseña<input class="field" type="password" name="password" required minlength="8" autocomplete="${signup?'new-password':'current-password'}" placeholder="••••••••"></label>
+ <button class="btn primary wide" type="submit">${signup?'Crear cuenta de prueba':'Iniciar jornada'}</button></form>
+ <button class="btn ghost wide sp16" type="button" data-action="toggle-auth">${signup?'Ya tengo cuenta':'Registrarme para el piloto'}</button>
+ <p class="micro muted" style="text-align:center;margin:13px 0 0">Al registrarte, solo se habilita una sucursal ficticia. No se copian cuentas ni contraseñas de otras versiones.</p>
+ </div></div></div>`;
 }
 function pageTitle(){
  return {inicio:["Mi jornada","Asistencia y cobertura en tiempo real."],visitas:["Registro de visita","Fotografía, GPS y domicilio en cada movimiento."],historial:["Mis visitas","Evidencia registrada en la nueva base de datos."],perfil:["Mi perfil","Datos y permisos de acceso."]}[state.tab]||["ColchoCheck",""];
@@ -65,6 +80,8 @@ function profile(){
 }
 function render(){
  if(!state.user)return renderAuth();
+ document.body.classList.remove('auth-view');document.querySelector('main')?.classList.remove('auth-shell');
+ const hi=document.getElementById('cc2-header-icon');if(hi&&!hi.src.startsWith('data:image/'))hi.src=ICON;
  const [title,subtitle]=pageTitle();
  root.innerHTML='<div class="top"><div><div class="eyebrow">'+esc(roleName(state.profile?.role))+'</div><h1 class="heading">'+title+'</h1><p>'+subtitle+'</p></div><button class="light mini" type="button" data-action="reload">Actualizar</button></div>'+navigation()+(state.tab==="inicio"?home():state.tab==="visitas"?visitForm():state.tab==="historial"?history():profile());
 }
@@ -204,4 +221,4 @@ root.addEventListener("click",e=>{
  }catch(e){state.user=null;renderAuth();note("No pudimos abrir la sesión: "+errorOf(e),true)}
 })();
 }
-clientApp(createClient,URL,PUBLISHABLE_KEY);
+clientApp(createClient,URL,PUBLISHABLE_KEY,ICON);
