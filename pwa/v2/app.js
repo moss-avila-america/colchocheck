@@ -143,7 +143,7 @@ function render(){
  document.body.classList.remove('auth-view');document.querySelector('main')?.classList.remove('auth-shell');
  const hi=document.getElementById('cc2-header-icon');if(hi&&!hi.src.startsWith('data:image/'))hi.src=ICON;
  const [title,subtitle]=pageTitle();
- root.innerHTML='<div class="top"><div><div class="eyebrow">'+esc(roleName(state.profile?.role))+'</div><h1 class="heading">'+title+'</h1><p>'+subtitle+'</p></div><button class="light mini" type="button" data-action="reload">Actualizar</button></div>'+navigation()+(state.tab==="inicio"?home():state.tab==="visitas"?visitForm():state.tab==="historial"?history():state.tab==="agenda"?agendaScreen():state.tab==="ventas"?salesScreen():state.tab==="garantias"?warrantyScreen():state.tab==="equipo"?teamScreen():profile());
+ root.innerHTML='<div class="top"><div><div class="eyebrow">'+esc(roleName(state.profile?.role))+'</div><h1 class="heading">'+title+'</h1><p>'+subtitle+'</p></div><button class="light mini" type="button" data-action="reload">Actualizar</button></div>'+navigation()+(state.warnings.length?'<div class="notice error" style="margin-bottom:14px">Algunos módulos no respondieron: '+esc(state.warnings.join(" · "))+'</div>':"")+(state.tab==="inicio"?home():state.tab==="visitas"?visitForm():state.tab==="historial"?history():state.tab==="agenda"?agendaScreen():state.tab==="ventas"?salesScreen():state.tab==="garantias"?warrantyScreen():state.tab==="equipo"?teamScreen():profile());
 }
 async function refresh(){
  const u=state.user;if(!u)return;
