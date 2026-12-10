@@ -5,7 +5,7 @@ function clientApp(createClient,URL,PUBLISHABLE_KEY,ICON){
 "use strict";
 const api=createClient(URL,PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const root=document.getElementById("app"), flash=document.getElementById("flash");
-const state={user:null,profile:null,branches:[],visits:[],tab:"inicio",authMode:"login",selected:"",geo:null,photo:null,detail:null,busy:false};
+const state={user:null,profile:null,branches:[],visits:[],sales:[],agenda:[],warranties:[],teamProfiles:[],teamVisits:[],warnings:[],tab:"inicio",authMode:"login",selected:"",geo:null,photo:null,detail:null,busy:false};
 const cache=new Map();
 let lastLookup=0;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -45,11 +45,13 @@ function renderAuth(){
  </div></div></div>`;
 }
 function pageTitle(){
- return {inicio:["Mi jornada","Asistencia y cobertura en tiempo real."],visitas:["Registro de visita","Fotografía, GPS y domicilio en cada movimiento."],historial:["Mis visitas","Evidencia registrada en la nueva base de datos."],perfil:["Mi perfil","Datos y permisos de acceso."]}[state.tab]||["ColchoCheck",""];
+ return {inicio:["Dashboard general","Asistencia y cobertura con datos del proyecto V2."],visitas:["Registro de visita","Fotografía, GPS, domicilio y mapa."],historial:["Mis visitas","Evidencias almacenadas en Supabase."],agenda:["Rol de visitas","Agenda por colaborador y sucursal."],ventas:["Sell Out y objetivos","Metas y avances registrados por tienda."],garantias:["Garantías","Registro de folios y seguimiento."],equipo:["Supervisión","Cobertura de visitas del equipo autorizado."],perfil:["Mi perfil","Identidad y permisos de esta cuenta."]}[state.tab]||["ColchoCheck",""];
 }
 function navigation(){
- const labels=[["inicio","Inicio"],["visitas","Visitas"],["historial","Historial"],["perfil","Perfil"]];
- return '<nav aria-label="Secciones">'+labels.map(([k,v])=>'<button class="'+(state.tab===k?"active":"")+'" type="button" data-tab="'+k+'">'+v+'</button>').join("")+'</nav>';
+ const labels=[["inicio","Inicio"],["visitas","Visitas"],["historial","Historial"],["agenda","Mi rol"],["ventas","Objetivos"],["garantias","Garantías"]];
+ if(["admin","supervisor","ejecutivo","gerencia","direccion"].includes(state.profile?.role))labels.push(["equipo","Supervisión"]);
+ labels.push(["perfil","Perfil"]);
+ return '<nav class="tabs cc2-tabs" aria-label="Secciones">'+labels.map(([key,title])=>'<button class="tab '+(state.tab===key?'active':'')+'" type="button" data-tab="'+key+'">'+title+'</button>').join("")+'</nav>';
 }
 function home(){
  const open=current(),done=state.visits.filter(v=>v.checkout_at),last=state.visits[0];
@@ -75,6 +77,56 @@ function history(){
  return '<div class="visit-row"><div class="hstack"><div><b>'+esc(bName(v.branch_id))+'</b><div class="muted sub">'+date(v.checkin_at)+'</div></div><span class="badge '+(v.checkout_at?"good":"goldish")+'">'+(v.checkout_at?"Cerrada":"En curso")+'</span></div><p class="sub">📍 '+esc(v.checkin_address)+'</p><button class="light mini" type="button" data-detail="'+esc(v.id)+'">'+(selected?"Ocultar ubicación":"Ver domicilio y mapa")+'</button>'+(selected?'<div class="stack" style="margin-top:13px"><b>Entrada</b>'+geoCard({lat:v.checkin_lat,lng:v.checkin_lng,accuracy:v.checkin_accuracy,address:v.checkin_address})+'<button class="light mini" type="button" data-photo="'+esc(v.checkin_photo_path)+'">Ver selfie de entrada</button>'+(v.checkout_at?'<b>Salida · '+date(v.checkout_at)+'</b>'+geoCard({lat:v.checkout_lat,lng:v.checkout_lng,accuracy:v.checkout_accuracy,address:v.checkout_address})+'<button class="light mini" type="button" data-photo="'+esc(v.checkout_photo_path)+'">Ver selfie de salida</button><span class="muted sub">Afluencia: '+esc(v.affluence)+' · Clientes: '+esc(v.customers)+'</span>':"")+'</div>':"")+'</div>';
  }).join("")+'</div>';
 }
+
+function shortDate(s){if(!s)return "";try{return new Date(s+"T12:00:00").toLocaleDateString("es-MX",{year:"numeric",month:"short",day:"numeric"})}catch(_){return s}}
+const nfmt=n=>new Intl.NumberFormat("es-MX",{maximumFractionDigits:1}).format(Number(n)||0);
+const money=n=>new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:0}).format(Number(n)||0);
+const formDay=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"America/Mexico_City"});
+function agendaScreen(){
+ const canCreate=["admin","ejecutivo","supervisor"].includes(state.profile?.role);
+ const assigned=state.agenda.length?state.agenda.map(x=>'<div class="visit-row"><div class="hstack"><b>'+esc(bName(x.branch_id))+'</b><span class="badge">'+esc(x.status)+'</span></div><div class="muted sub">'+shortDate(x.visit_day)+(x.planned_time?' · '+esc(x.planned_time.slice(0,5)):'')+' · '+esc(x.type)+'</div><div class="hint">'+esc(x.notes||'')+'</div></div>').join(""):'<div class="muted sub">No hay ruta programada en Supabase para esta cuenta.</div>';
+ let html='<div class="card stack"><h2>Agenda de visitas</h2><p class="muted sub">El rol del día se guarda en Supabase y solo se consulta según tu perfil.</p>'+assigned+'</div>';
+ const people=state.teamProfiles.filter(p=>p.active!==false&&(!["supervisor"].includes(state.profile?.role)||p.supervisor_id===state.user?.id));
+ if(canCreate&&people.length&&state.branches.length){
+  html+='<div class="card stack" style="margin-top:14px"><h3>Programar visita</h3><form class="stack" id="agendaForm"><div class="fields"><label>Colaborador<select name="promoter_id" required>'+people.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.full_name||p.id)+'</option>').join("")+'</select></label><label>Sucursal<select name="branch_id" required>'+state.branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.store_code)+' · '+esc(b.name)+'</option>').join("")+'</select></label><label>Fecha<input name="visit_day" type="date" value="'+formDay()+'" required></label><label>Hora planeada<input name="planned_time" type="time"></label><label>Tipo<select name="type"><option value="promotor">Promotor</option><option value="supervisor">Supervisor</option><option value="garantia">Garantía</option><option value="capacitacion">Capacitación</option></select></label><label>Observación<input name="notes" maxlength="500"></label></div><button class="primary" type="submit">Guardar agenda</button></form></div>';
+ }
+ return html;
+}
+function salesScreen(){
+ const rows=state.sales.slice().sort((a,b)=>String(a.period).localeCompare(String(b.period))*-1);
+ let target=rows.reduce((a,s)=>a+Number(s.target_pieces||0),0),sold=rows.reduce((a,s)=>a+Number(s.sold_pieces||0),0);
+ let html='<div class="grid"><div class="card"><div class="muted sub">Meta de piezas (registros visibles)</div><div class="stat">'+nfmt(target)+'</div></div><div class="card"><div class="muted sub">Avance de piezas</div><div class="stat">'+nfmt(sold)+'</div></div><div class="card"><div class="muted sub">Cumplimiento</div><div class="stat">'+(target?Math.round(sold/target*100):0)+'%</div></div></div><div class="card" style="margin-top:14px"><h2>Sell Out por sucursal</h2><p class="muted sub">Datos oficiales solo cuando están cargados en Supabase. Revisa el periodo y fecha de corte en cada registro.</p>';
+ html+=rows.length?rows.map(s=>'<div class="visit-row"><div class="hstack"><b>'+esc(bName(s.branch_id))+'</b><span class="badge">'+shortDate(s.period)+'</span></div><div class="sub">'+nfmt(s.sold_pieces)+' / '+nfmt(s.target_pieces)+' pzas · '+(Number(s.target_pieces)>0?Math.round(Number(s.sold_pieces)/Number(s.target_pieces)*100)+'%':'Sin meta')+'</div><div class="hint">Corte: '+esc(s.cutoff_date||'sin fecha')+' · '+esc(s.source_label||'Origen no especificado')+(s.target_amount!=null?' · Objetivo '+money(s.target_amount):'')+'</div></div>').join(""):'<div class="muted sub">Todavía no se han cargado datos comerciales para las sucursales de tu perfil.</div>';
+ html+='</div>';
+ if(["admin","ejecutivo"].includes(state.profile?.role)&&state.branches.length){
+ html+='<div class="card stack" style="margin-top:14px"><h3>Capturar objetivo y avance</h3><form id="salesForm" class="stack"><div class="fields"><label>Sucursal<select name="branch_id" required>'+state.branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.store_code)+' · '+esc(b.name)+'</option>').join("")+'</select></label><label>Periodo<input type="month" name="period_month" value="'+formDay().slice(0,7)+'" required></label><label>Meta piezas<input type="number" name="target_pieces" min="0" step="0.001" value="0" required></label><label>Avance piezas<input type="number" name="sold_pieces" min="0" step="0.001" value="0" required></label><label>Meta importe MXN<input type="number" name="target_amount" min="0" step="0.01"></label><label>Venta importe MXN<input type="number" name="sold_amount" min="0" step="0.01"></label><label>Fecha corte<input type="date" name="cutoff_date" value="'+formDay()+'"></label><label>Origen<input name="source_label" maxlength="100" value="Carga ejecutiva validada"></label></div><button type="submit" class="primary">Guardar avance</button></form></div>';
+ }
+ return html;
+}
+function warrantyScreen(){
+ let html='<div class="card stack"><h2>Registro de garantías</h2><p class="muted sub">Captura folio y datos mínimos. Este módulo todavía no incluye las seis fotografías del expediente.</p><form id="warrantyForm" class="stack"><label>Folio de garantía<input name="folio" required minlength="2" maxlength="100" placeholder="Folio asignado"></label><label>Sucursal<select name="branch_id"><option value="">Sin sucursal comercial / visita a domicilio</option>'+state.branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.store_code)+' · '+esc(b.name)+'</option>').join("")+'</select></label><label>Colonia o referencia (sin datos sensibles)<input name="customer_area" maxlength="200" placeholder="Referencia general"></label><label>Observaciones<textarea name="observations" rows="3" maxlength="1200"></textarea></label><button class="primary" type="submit">Registrar folio</button></form></div>';
+ html+='<div class="card" style="margin-top:14px"><h3>Folios accesibles</h3>'+(state.warranties.length?state.warranties.map(w=>'<div class="visit-row"><div class="hstack"><b>'+esc(w.folio)+'</b><span class="badge">'+esc(w.status)+'</span></div><div class="muted sub">'+date(w.created_at)+' · '+esc(bName(w.branch_id))+'</div><div class="hint">'+esc(w.customer_area||'')+'</div></div>').join(""):'<p class="muted sub">Sin garantías registradas.</p>')+'</div>';return html;
+}
+function teamScreen(){
+ const role=state.profile?.role;if(!["admin","supervisor","ejecutivo","gerencia","direccion"].includes(role))return '<div class="card">Sin acceso.</div>';
+ const total=state.teamVisits.length,closed=state.teamVisits.filter(v=>v.checkout_at).length;
+ let html='<div class="grid"><div class="card"><div class="muted sub">Visitas visibles</div><div class="stat">'+total+'</div></div><div class="card"><div class="muted sub">Visitas cerradas</div><div class="stat">'+closed+'</div></div><div class="card"><div class="muted sub">Perfiles visibles</div><div class="stat">'+state.teamProfiles.length+'</div></div></div>';
+ html+='<div class="card" style="margin-top:14px"><h2>Supervisión de cobertura</h2><p class="muted sub">Solo se presentan registros autorizados por las políticas de Supabase.</p>'+(state.teamVisits.length?state.teamVisits.map(v=>{let p=state.teamProfiles.find(p=>p.id===v.promoter_id);return '<div class="visit-row"><div class="hstack"><b>'+esc(p?.full_name||'Colaborador')+'</b><span class="badge '+(v.checkout_at?'good':'goldish')+'">'+(v.checkout_at?'Finalizada':'En curso')+'</span></div><div class="muted sub">'+esc(bName(v.branch_id))+' · '+date(v.checkin_at)+'</div><div class="hint">'+esc(v.checkin_address||'')+'</div></div>'}).join(""):'<p class="muted sub">Sin visitas del equipo.</p>')+'</div>';return html;
+}
+async function createAgenda(form){
+ const payload={promoter_id:form.elements.promoter_id.value,branch_id:form.elements.branch_id.value,visit_day:form.elements.visit_day.value,planned_time:form.elements.planned_time.value||null,type:form.elements.type.value,notes:form.elements.notes.value.trim(),created_by:state.user.id};
+ const {error}=await api.from("ccv2_schedule").insert(payload);if(error)throw error;await refresh();note("Visita programada en Supabase.");
+}
+async function saveSales(form){
+ const fld=form.elements;const period=fld.period_month.value+"-01";
+ const payload={branch_id:fld.branch_id.value,period,target_pieces:Number(fld.target_pieces.value),sold_pieces:Number(fld.sold_pieces.value),
+  target_amount:fld.target_amount.value?Number(fld.target_amount.value):null,sold_amount:fld.sold_amount.value?Number(fld.sold_amount.value):null,cutoff_date:fld.cutoff_date.value||null,source_label:fld.source_label.value.trim()||"Carga ejecutiva",updated_by:state.user.id,updated_at:new Date().toISOString()};
+ const {error}=await api.from("ccv2_sales").upsert(payload,{onConflict:"branch_id,period"});if(error)throw error;await refresh();note("Objetivo y avance guardados.");
+}
+async function createWarranty(form){
+ const payload={folio:form.elements.folio.value.trim(),branch_id:form.elements.branch_id.value||null,reporter_id:state.user.id,customer_area:form.elements.customer_area.value.trim()||null,observations:form.elements.observations.value.trim()||null};
+ const {error}=await api.from("ccv2_warranties").insert(payload);if(error)throw error;await refresh();note("Folio registrado en Supabase.");
+}
 function profile(){
  return '<div class="card stack"><h2>'+esc(state.profile?.full_name||"Usuario")+'</h2><span class="badge">'+esc(roleName(state.profile?.role))+'</span><div class="line"></div><div class="sub muted">Correo</div><b>'+esc(state.user?.email)+'</b><div class="sub muted">Proyecto</div><b>ColchoCheck V2 · Independiente</b><div class="sub muted">Alcance actual</div><p>Check-in, check-out, GPS, domicilio aproximado, mapa y fotografías privadas. La configuración avanzada de equipos y objetivos llegará en las siguientes etapas.</p><button class="light full" type="button" data-action="logout">Cerrar sesión</button></div>';
 }
@@ -83,7 +135,7 @@ function render(){
  document.body.classList.remove('auth-view');document.querySelector('main')?.classList.remove('auth-shell');
  const hi=document.getElementById('cc2-header-icon');if(hi&&!hi.src.startsWith('data:image/'))hi.src=ICON;
  const [title,subtitle]=pageTitle();
- root.innerHTML='<div class="top"><div><div class="eyebrow">'+esc(roleName(state.profile?.role))+'</div><h1 class="heading">'+title+'</h1><p>'+subtitle+'</p></div><button class="light mini" type="button" data-action="reload">Actualizar</button></div>'+navigation()+(state.tab==="inicio"?home():state.tab==="visitas"?visitForm():state.tab==="historial"?history():profile());
+ root.innerHTML='<div class="top"><div><div class="eyebrow">'+esc(roleName(state.profile?.role))+'</div><h1 class="heading">'+title+'</h1><p>'+subtitle+'</p></div><button class="light mini" type="button" data-action="reload">Actualizar</button></div>'+navigation()+(state.tab==="inicio"?home():state.tab==="visitas"?visitForm():state.tab==="historial"?history():state.tab==="agenda"?agendaScreen():state.tab==="ventas"?salesScreen():state.tab==="garantias"?warrantyScreen():state.tab==="equipo"?teamScreen():profile());
 }
 async function refresh(){
  const u=state.user;if(!u)return;
@@ -94,6 +146,18 @@ async function refresh(){
  ]);
  for(const result of [pr,br,vi])if(result.error)throw result.error;
  state.profile=pr.data;state.branches=br.data||[];state.visits=vi.data||[];
+ const [sa,ag,wa,te,allVisits]=await Promise.all([
+ api.from("ccv2_sales").select("branch_id,period,target_pieces,sold_pieces,target_amount,sold_amount,cutoff_date,source_label").order("period",{ascending:false}).limit(400),
+ api.from("ccv2_schedule").select("id,promoter_id,branch_id,visit_day,planned_time,type,status,notes").order("visit_day",{ascending:false}).limit(250),
+ api.from("ccv2_warranties").select("id,folio,branch_id,reporter_id,customer_area,status,created_at").order("created_at",{ascending:false}).limit(150),
+ api.from("ccv2_profiles").select("id,full_name,role,active,supervisor_id").limit(300),
+ api.from("ccv2_visits").select("promoter_id,branch_id,checkin_at,checkout_at,checkin_address").order("checkin_at",{ascending:false}).limit(150)
+ ]);
+ const optional=[["metas",sa],["agenda",ag],["garantías",wa],["equipo",te],["visitas de equipo",allVisits]];
+ state.warnings=optional.filter(x=>x[1].error).map(x=>x[0]+": "+x[1].error.message);
+ state.sales=sa.data||[];state.agenda=ag.data||[];state.warranties=wa.data||[];
+ state.teamProfiles=te.data||[];state.teamVisits=allVisits.data||[];
+
  if(!state.profile)throw Error("No se encontró tu perfil. Cierra sesión y contacta al administrador.");
  if(!state.profile.active)throw Error("Tu cuenta está desactivada. Contacta al administrador.");
  if(!state.branches.some(x=>x.id===state.selected)){state.selected=state.branches.find(x=>x.is_demo)?.id||state.branches[0]?.id||""}
@@ -193,9 +257,9 @@ async function checkout(form){
  state.geo=null;state.photo=null;state.tab="historial";await refresh();note("Salida registrada. Visita cerrada correctamente.");
 }
 root.addEventListener("submit",e=>{
- if(e.target.id!=="authForm"&&e.target.id!=="checkoutForm")return;
+ if(!["authForm","checkoutForm","agendaForm","salesForm","warrantyForm"].includes(e.target.id))return;
  e.preventDefault();const form=e.target;
- task(()=>form.id==="authForm"?login(form):checkout(form));
+ task(()=>form.id==="authForm"?login(form):form.id==="checkoutForm"?checkout(form):form.id==="agendaForm"?createAgenda(form):form.id==="salesForm"?saveSales(form):createWarranty(form));
 });
 root.addEventListener("change",e=>{
  if(e.target.id==="branch"){state.selected=e.target.value;return}
